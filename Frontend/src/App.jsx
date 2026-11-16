@@ -7,6 +7,9 @@ import BookService from './pages/bookService'
 import MyBookings from './pages/myBookings'
 import MyVehicles from './pages/myVehicles'
 import Profile from "./pages/profile";
+import GarageDashboard from "./pages/garageDashboard";
+import MyGarage from "./pages/myGarage";
+import ManageServices from "./pages/manageServices";
 
 const DashboardPlaceholder = ({ title }) => {
   return (
@@ -29,9 +32,9 @@ const App = () => {
     element={<CustomerDashboard />}
 />
 
-      <Route
-        path="/garage/dashboard"
-        element={<DashboardPlaceholder title="Garage Manager Dashboard" />}
+        <Route 
+        path="/garage/dashboard" 
+        element={<GarageDashboard />} 
       />
 
       <Route
@@ -64,6 +67,10 @@ const App = () => {
         path="/customer/profile" 
         element={<Profile />} 
       />
+
+      {/* Garage routes */}
+      <Route path="/garage/profile" element={<MyGarage />} />
+      <Route path="/garage/services" element={<ManageServices />} />
 
     </Routes>
   )

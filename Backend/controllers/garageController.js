@@ -2,6 +2,15 @@ const Garage = require("../models/garageModel");
 
 const createGarage = async (req, res) => {
     try {
+        const existingGarage = await Garage.findOne({
+        owner: req.user.id
+        });
+
+        if (existingGarage) {
+        return res.status(400).json({
+            message: "You can register only one garage."
+        });
+    }
         const {name, phone, address} = req.body;
 
         const garage = await Garage.create({

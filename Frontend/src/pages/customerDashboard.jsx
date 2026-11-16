@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 
@@ -38,6 +38,19 @@ const completedBookings = bookings.filter(
     booking => booking.status === "COMPLETED"
 ).length
 
+const navigate = useNavigate();
+
+const handleLogout = async () => {
+    try {
+        await api.get("/auth/logout");
+    } catch (err) {
+        console.error("Logout error:", err);
+    } finally {
+        localStorage.removeItem("accessToken");
+        navigate("/login");
+    }
+};
+
     return (
         <div className="min-h-screen bg-slate-100">
 
@@ -50,12 +63,12 @@ const completedBookings = bookings.filter(
                 <div className="flex items-center gap-6">
                     <span className="text-sm">Customer</span>
 
-                    <Link
-                        to="/login"
-                        className="rounded-lg bg-red-500 px-4 py-2 text-sm hover:bg-red-600"
-                    >
-                        Logout
-                    </Link>
+                   <button
+    onClick={handleLogout}
+    className="rounded-lg bg-red-500 px-4 py-2 text-sm hover:bg-red-600"
+>
+    Logout
+</button>
                 </div>
             </nav>
 
