@@ -10,6 +10,11 @@ import Profile from "./pages/profile";
 import GarageDashboard from "./pages/garageDashboard";
 import MyGarage from "./pages/myGarage";
 import ManageServices from "./pages/manageServices";
+import ManageBookings from "./pages/manageBookings";
+import AdminDashboard from './pages/admin/AdminDashboard'
+import ManageGarages from "./pages/admin/ManageGarages";
+import ManageUsers from "./pages/admin/ManageUsers";
+import AdminManageBookings from "./pages/admin/ManageBookings";
 
 const DashboardPlaceholder = ({ title }) => {
   return (
@@ -38,9 +43,9 @@ const App = () => {
       />
 
       <Route
-        path="/admin/dashboard"
-        element={<DashboardPlaceholder title="Admin Dashboard" />}
-      />
+    path="/admin/dashboard"
+    element={<AdminDashboard />}
+/>
 
       <Route 
         path="/verify-email" 
@@ -71,6 +76,23 @@ const App = () => {
       {/* Garage routes */}
       <Route path="/garage/profile" element={<MyGarage />} />
       <Route path="/garage/services" element={<ManageServices />} />
+      <Route
+    path="/garage/bookings"
+    element={<ManageBookings />}
+/>
+
+{/* Admin routes */}
+<Route
+    path="/admin/garages"
+    element={<ManageGarages />}
+/>
+
+<Route
+    path="/admin/users"
+    element={<ManageUsers />}
+/>
+
+<Route path="/admin/bookings" element={<AdminManageBookings />} />
 
     </Routes>
   )

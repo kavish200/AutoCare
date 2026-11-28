@@ -27,9 +27,16 @@ const createBooking = async (req, res) => {
 
         if(!garageData) {
             return res.status(404).json({
-                message: "Garage not found!"
-            })
-        }
+            message: "Garage not found!"
+        });
+    }
+
+    // Check whether the garage is approved by Admin
+        if(garageData.status !== "APPROVED") {
+            return res.status(403).json({
+            message: "This garage is not approved for bookings."
+        });
+    }   
         const serviceData = await Service.findById(service);
 
         if(!serviceData) {
@@ -114,7 +121,6 @@ const getMyBookings = async (req, res) => {
     }
 };
 
-
 const cancelBooking = async (req, res) => {
     try {
         const booking = await Booking.findById(req.params.id);
@@ -155,4 +161,116 @@ const cancelBooking = async (req, res) => {
     }
 };
 
-module.exports = {createBooking, getBooking, getMyBookings, cancelBooking};
+const getGarageBookings = async (req, res) => {
+    try {
+        // Find the garage owned by the logged-in manager
+        const garage = await Garage.findOne({
+            owner: req.user.id
+        });
+
+        if (!garage) {
+            return res.status(404).json({
+                message: "Garage not found!"
+            });
+        }
+
+        // Fetch bookings belonging to this garage
+        const bookings = await Booking.find({
+            garage: garage._id
+        })
+        .populate("customer", "username email phone")
+        .populate("vehicle", "brand model registrationNumber")
+        .populate("service", "name price")
+        .sort({ createdAt: -1 });
+
+        res.status(200).json({
+            message: "Garage bookings fetched successfully!",
+            bookings
+        });
+
+    } catch (err) {
+        res.status(500).json({
+            message: "Error fetching garage bookings",
+            error: err.message
+        });
+    }
+};
+
+const updateBookingStatus = async (req, res) => {
+    try {
+        const { status } = req.body;
+
+        // Allow only these status values
+        const allowedStatuses = [
+            "CONFIRMED",
+            "CANCELLED",
+            "COMPLETED"
+        ];
+
+        if (!allowedStatuses.includes(status)) {
+            return res.status(400).json({
+                message: "Invalid booking status!"
+            });
+        }
+
+        // Find the manager's garage
+        const garage = await Garage.findOne({
+            owner: req.user.id
+        });
+
+        if (!garage) {
+            return res.status(404).json({
+                message: "Garage not found!"
+            });
+        }
+
+        // Find booking belonging to this garage
+        const booking = await Booking.findOne({
+            _id: req.params.id,
+            garage: garage._id
+        });
+
+        if (!booking) {
+            return res.status(404).json({
+                message: "Booking not found!"
+            });
+        }
+
+        // Validate status transitions
+        if (booking.status !== "BOOKED" && status === "CONFIRMED") {
+            return res.status(400).json({
+                message: "Only booked appointments can be confirmed!"
+            });
+        }
+
+        if (booking.status !== "BOOKED" && status === "CANCELLED") {
+            return res.status(400).json({
+                message: "Only booked appointments can be rejected!"
+            });
+        }
+
+        if (booking.status !== "CONFIRMED" && status === "COMPLETED") {
+            return res.status(400).json({
+                message: "Only confirmed appointments can be completed!"
+            });
+        }
+
+        booking.status = status;
+        await booking.save();
+
+        res.status(200).json({
+            message: "Booking status updated successfully!",
+            booking
+        });
+
+    } catch (err) {
+        res.status(500).json({
+            message: "Error updating booking status",
+            error: err.message
+        });
+    }
+};
+
+
+
+module.exports = {createBooking, getBooking, getMyBookings, cancelBooking, getGarageBookings, updateBookingStatus};

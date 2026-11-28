@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const garageSchema = new mongoose.Schema({
@@ -19,7 +20,14 @@ const garageSchema = new mongoose.Schema({
         type: String,
         required: true,
     },
-})
+    status: {
+        type: String,
+        enum: ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"],
+        default: "PENDING",
+    },
+}, {
+    timestamps: true,
+});
 
 const Garage = mongoose.model("Garage", garageSchema);
 module.exports = Garage;

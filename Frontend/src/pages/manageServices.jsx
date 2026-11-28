@@ -105,6 +105,34 @@ const ManageServices = () => {
         }
     };
 
+    const handleDelete = async (id) => {
+    const confirmDelete = window.confirm(
+        "Are you sure you want to delete this service?"
+    );
+
+    if (!confirmDelete) return;
+
+    try {
+        const token = localStorage.getItem("accessToken");
+
+        await api.delete(`/service/deleteService/${id}`, {
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        });
+
+        setServices(services.filter(
+            (service) => service._id !== id
+        ));
+
+        setMessage("Service deleted successfully!");
+    } catch (err) {
+        setMessage(
+            err.response?.data?.message || "Error deleting service."
+        );
+    }
+};
+
     const handleEdit = (service) => {
         setEditingId(service._id);
         setFormData({
@@ -212,6 +240,13 @@ const ManageServices = () => {
                                 >
                                     Edit
                                 </button>
+
+                                <button
+    onClick={() => handleDelete(service._id)}
+    className="ml-3 rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+>
+    Delete
+</button>
                             </div>
                         ))}
                     </div>

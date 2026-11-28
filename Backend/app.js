@@ -8,6 +8,7 @@ const vehicleRoute = require("./routes/vehicleRoute");
 const serviceRoute = require("./routes/serviceRoute");
 const garageRoute = require("./routes/garageRoute");
 const bookingRoute = require("./routes/bookingRoute");
+const adminRoute = require("./routes/adminRoute");
 const cookieParser = require("cookie-parser");
 const PORT = config.PORT
 
@@ -30,6 +31,7 @@ app.use("/api/vehicle", vehicleRoute);
 app.use("/api/service", serviceRoute);
 app.use("/api/garage", garageRoute);
 app.use("/api/booking", bookingRoute);
+app.use("/api/admin", adminRoute);
 
 app.listen(PORT, () => {
     console.log("Listening on port 3000");

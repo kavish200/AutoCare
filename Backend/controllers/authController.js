@@ -12,6 +12,14 @@ const register = async (req, res) => {
     try{
         const {username, email, password, phone, role} = req.body;
 
+        const assignedRole = role || "customer";
+
+        if (!["customer", "garageManager"].includes(assignedRole)) {
+            return res.status(403).json({
+            message: "You are not allowed to register with this role."
+        });
+    }
+
         const isAlreadyRegistered = await User.findOne({
             $or: [
                 {email},
@@ -32,7 +40,7 @@ const register = async (req, res) => {
             email,
             password: hashedPassword,
             phone,
-            role
+            role: assignedRole
         })
 
         const otp = generateOTP();
@@ -218,59 +226,83 @@ const updateProfile = async (req, res) => {
 };
 
 // Refresh the access token using refresh token
+
 const refreshToken = async (req, res) => {
-    const refreshToken = req.cookies.refreshToken;
+    try {
+        const oldRefreshToken = req.cookies.refreshToken;
 
-    if(!refreshToken) {
+        if (!oldRefreshToken) {
+            return res.status(401).json({
+                message: "Refresh token not found"
+            });
+        }
+
+        const decoded = jwt.verify(
+            oldRefreshToken,
+            config.JWT_SECRET
+        );
+
+        const refreshTokenHash = crypto
+            .createHash("sha256")
+            .update(oldRefreshToken)
+            .digest("hex");
+
+        const session = await sessionModel.findOne({
+            user: decoded.id,
+            refreshTokenHash,
+            revoked: false
+        });
+
+        if (!session) {
+            return res.status(401).json({
+                message: "Invalid refresh token"
+            });
+        }
+
+        // Generate new refresh token
+        const newRefreshToken = jwt.sign({
+            id: decoded.id,
+            role: decoded.role
+        }, config.JWT_SECRET, {
+            expiresIn: "7d"
+        });
+
+        // Update refresh token hash
+        const newRefreshTokenHash = crypto
+            .createHash("sha256")
+            .update(newRefreshToken)
+            .digest("hex");
+
+        session.refreshTokenHash = newRefreshTokenHash;
+        await session.save();
+
+        // Generate new access token with role
+        const accessToken = jwt.sign({
+            id: decoded.id,
+            role: decoded.role,
+            sessionId: session._id
+        }, config.JWT_SECRET, {
+            expiresIn: "15m"
+        });
+
+        res.cookie("refreshToken", newRefreshToken, {
+            httpOnly: true,
+            secure: true,
+            sameSite: "strict",
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
+
+        return res.status(200).json({
+            message: "Access token refreshed successfully!",
+            accessToken
+        });
+
+    } catch (err) {
         return res.status(401).json({
-            message: "Refresh token not found"
-        })
+            message: "Invalid or expired refresh token"
+        });
     }
-
-    const decode = jwt.verify(refreshToken, config.JWT_SECRET);
-
-    const refreshTokenHash = crypto.createHash("sha256").update(refreshToken).digest("hex");
-
-    const session = await sessionModel.findOne({
-        refreshTokenHash,
-        revoked: false
-    })
-
-    if(!session) {
-        return res.status(401).json({
-            message: "Invalid refresh token"
-        })
-    }
-
-    const accessToken = jwt.sign({
-        id: decode.id
-    }, config.JWT_SECRET, {
-        expiresIn: "15m"
-    })
-
-    res.status(200).json({
-        message: "Access token refreshed successfully!",
-        accessToken
-    })
-
-    const newRefreshToken = jwt.sign({
-        id: decode.id
-    }, config.JWT_SECRET, {
-        expiresIn: "7d"
-    })
-
-    const newRefreshTokenHash = crypto.createHash("sha256").update(newRefreshToken).digest("hex");
-
-    session.refreshTokenHash = newRefreshTokenHash;
-    await session.save();
-
-    res.cookie("refreshToken", newRefreshToken, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "strict",
-        maxAge: 7 * 24 * 60 * 60 * 1000
-    })
-}
+};
 
 const logout = async (req, res) => {
     const refreshToken = req.cookies.refreshToken;

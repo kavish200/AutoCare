@@ -28,6 +28,11 @@
             enum: ["customer", "garageManager", "admin"],
             default: "customer",
         },
+        accountStatus: {
+            type: String,
+            enum: ["ACTIVE", "SUSPENDED"],
+            default: "ACTIVE"
+        },
     }, {
         timestamps: true,
     });

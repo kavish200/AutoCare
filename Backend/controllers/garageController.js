@@ -3,32 +3,35 @@ const Garage = require("../models/garageModel");
 const createGarage = async (req, res) => {
     try {
         const existingGarage = await Garage.findOne({
-        owner: req.user.id
+            owner: req.user.id
         });
 
         if (existingGarage) {
-        return res.status(400).json({
-            message: "You can register only one garage."
-        });
-    }
-        const {name, phone, address} = req.body;
+            return res.status(400).json({
+                message: "You can register only one garage."
+            });
+        }
+
+        const { name, phone, address } = req.body;
 
         const garage = await Garage.create({
             owner: req.user.id,
             name,
             phone,
-            address
+            address,
+            status: "PENDING"
         });
 
         res.status(201).json({
-            message: "Garage created successfully!",
+            message: "Garage registered successfully! Waiting for Admin approval.",
             garage
         });
-    } catch(err) {
+
+    } catch (err) {
         res.status(500).json({
             message: "Error creating garage",
             error: err.message
-        })
+        });
     }
 };
 
@@ -36,29 +39,24 @@ const getGarage = async (req, res) => {
     try {
         const garage = await Garage.findOne({
             owner: req.user.id
-        })
+        });
 
-        if(!garage) {
+        if (!garage) {
             return res.status(404).json({
                 message: "Garage not found!"
-            })
-        }
-
-        if(garage.owner.toString() !== req.user.id) {
-            return res.status(403).json({
-                message: "Access denied. You are not the owner of this garage." 
-            })
+            });
         }
 
         res.status(200).json({
             message: "Garage fetched successfully!",
             garage
-        })
-    } catch(err) {
+        });
+
+    } catch (err) {
         res.status(500).json({
             message: "Error fetching garage",
             error: err.message
-        })
+        });
     }
 };
 
@@ -66,27 +64,28 @@ const getGarageById = async (req, res) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
-        if(!garage) {
+        if (!garage) {
             return res.status(404).json({
                 message: "Garage not found!"
-            })
+            });
         }
 
-        if(garage.owner.toString() !== req.user.id) {
+        if (garage.owner.toString() !== req.user.id) {
             return res.status(403).json({
                 message: "Access denied. You are not the owner of this garage."
-            })
+            });
         }
 
         res.status(200).json({
             message: "Garage fetched successfully!",
             garage
-        })
-    } catch(err) {
+        });
+
+    } catch (err) {
         res.status(500).json({
             message: "Error fetching garage",
             error: err.message
-        })
+        });
     }
 };
 
@@ -94,37 +93,43 @@ const updateGarage = async (req, res) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
-        if(!garage) {
+        if (!garage) {
             return res.status(404).json({
                 message: "Garage not found!"
-            })
+            });
         }
 
-        if(garage.owner.toString() !== req.user.id) {
+        if (garage.owner.toString() !== req.user.id) {
             return res.status(403).json({
-                message: "Access denied. You are not th owner of this garage."
-            })
+                message: "Access denied. You are not the owner of this garage."
+            });
         }
 
-        const {name, phone, address} = req.body;
+        const { name, phone, address } = req.body;
 
-        const updatedGarage = await Garage.findByIdAndUpdate(req.params.id, {
-            name,
-            phone, 
-            address
-        }, {
-            new: true
-        })
+        const updatedGarage = await Garage.findByIdAndUpdate(
+            req.params.id,
+            {
+                name,
+                phone,
+                address
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
 
         res.status(200).json({
             message: "Garage updated successfully!",
             updatedGarage
-        })
-    } catch(err) {
+        });
+
+    } catch (err) {
         res.status(500).json({
             message: "Error updating garage",
             error: err.message
-        })
+        });
     }
 };
 
@@ -132,16 +137,16 @@ const deleteGarage = async (req, res) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
-        if(!garage) {
+        if (!garage) {
             return res.status(404).json({
                 message: "Garage not found!"
-            })
+            });
         }
 
-        if(garage.owner.toString() !== req.user.id) {
+        if (garage.owner.toString() !== req.user.id) {
             return res.status(403).json({
                 message: "Access denied. You are not the owner of this garage."
-            })
+            });
         }
 
         const deletedGarage = await Garage.findByIdAndDelete(req.params.id);
@@ -149,29 +154,40 @@ const deleteGarage = async (req, res) => {
         res.status(200).json({
             message: "Garage deleted successfully!",
             deletedGarage
-        })
-    } catch(err) {
+        });
+
+    } catch (err) {
         res.status(500).json({
             message: "Error deleting garage",
             error: err.message
-        })
+        });
     }
 };
 
 const getAllGarages = async (req, res) => {
     try {
-        const garages = await Garage.find()
-            .select("name phone address");
+        const garages = await Garage.find({
+            status: "APPROVED"
+        }).select("name phone address");
 
         res.status(200).json({
-            message: "Garages fetched successfully!",
+            message: "Approved garages fetched successfully!",
             garages
         });
-    } catch(err) {
+
+    } catch (err) {
         res.status(500).json({
             message: "Error fetching garages",
             error: err.message
         });
     }
 };
-module.exports = {createGarage, getGarage, getGarageById, updateGarage, deleteGarage, getAllGarages};
+
+module.exports = {
+    createGarage,
+    getGarage,
+    getGarageById,
+    updateGarage,
+    deleteGarage,
+    getAllGarages
+};
