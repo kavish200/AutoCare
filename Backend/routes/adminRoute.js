@@ -13,7 +13,8 @@ const {
     suspendUser,
     activateUser,
     getAllBookings,
-    getBookingById
+    getBookingById,
+    deleteGarage
 } = require("../controllers/adminController");
 
 const verifyToken = require("../middlewares/authMiddleware");
@@ -54,5 +55,13 @@ router.get("/bookings", verifyToken, authorizeRole("admin"), getAllBookings);
 
 // Get booking details by ID
 router.get("/bookings/:id", verifyToken, authorizeRole("admin"), getBookingById);
+
+// Delete garage
+router.delete(
+    "/garages/:id",
+    verifyToken,
+    authorizeRole("admin"),
+    deleteGarage
+);
 
 module.exports = router;

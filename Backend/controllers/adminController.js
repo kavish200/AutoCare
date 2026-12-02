@@ -1,6 +1,7 @@
 const Garage = require("../models/garageModel");
 const User = require("../models/userModel");
 const Booking = require("../models/bookingModel");
+const Service = require("../models/serviceModel");
 
 const getAllGarages = async (req, res) => {
     try {
@@ -172,6 +173,50 @@ const reactivateGarage = async (req, res) => {
     }
 };
 
+const deleteGarage = async (req, res) => {
+    try {
+        const garage = await Garage.findById(req.params.id);
+
+        if (!garage) {
+            return res.status(404).json({
+                message: "Garage not found!"
+            });
+        }
+
+        if (garage.status !== "REJECTED") {
+            return res.status(400).json({
+                message: "Only rejected garages can be deleted."
+            });
+        }
+
+        const hasBookings = await Booking.exists({
+            garage: garage._id
+        });
+
+        if (hasBookings) {
+            return res.status(400).json({
+                message: "Garage has existing bookings and cannot be deleted."
+            });
+        }
+
+        await Service.deleteMany({
+            garage: garage._id
+        });
+
+        await Garage.findByIdAndDelete(garage._id);
+
+        res.status(200).json({
+            message: "Garage deleted successfully!"
+        });
+
+    } catch (err) {
+        res.status(500).json({
+            message: "Error deleting garage",
+            error: err.message
+        });
+    }
+};
+
 const getDashboardStats = async (req, res) => {
     try {
         const totalUsers = await User.countDocuments();
@@ -218,8 +263,6 @@ const getDashboardStats = async (req, res) => {
     }
 };
 
-
-
 const getAllUsers = async (req, res) => {
     try {
         const filter = {
@@ -251,8 +294,6 @@ const getAllUsers = async (req, res) => {
         });
     }
 };
-
-
 
 const getAllBookings = async (req, res) => {
     try {
@@ -386,4 +427,4 @@ const activateUser = async (req, res) => {
         });
     }
 };
-module.exports = { getAllGarages, getPendingGarages, approveGarage, rejectGarage, suspendGarage, reactivateGarage, getDashboardStats, getAllUsers, suspendUser, activateUser,getAllBookings, getBookingById};
+module.exports = { getAllGarages, getPendingGarages, approveGarage, rejectGarage, suspendGarage, reactivateGarage, deleteGarage, getDashboardStats, getAllUsers, suspendUser, activateUser,getAllBookings, getBookingById};

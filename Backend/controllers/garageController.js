@@ -28,11 +28,29 @@ const createGarage = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error creating garage",
-            error: err.message
+    if (err.code === 11000) {
+
+        if (err.keyPattern?.owner) {
+            return res.status(409).json({
+                message: "You can register only one garage."
+            });
+        }
+
+        if (err.keyPattern?.phone) {
+            return res.status(409).json({
+                message: "Garage with this phone number already exists."
+            });
+        }
+
+        return res.status(409).json({
+            message: "Duplicate garage information."
         });
     }
+
+    return res.status(500).json({
+        message: "Error creating garage"
+    });
+}
 };
 
 const getGarage = async (req, res) => {
@@ -126,11 +144,16 @@ const updateGarage = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error updating garage",
-            error: err.message
+    if (err.code === 11000) {
+        return res.status(409).json({
+            message: "Garage with this phone number already exists."
         });
     }
+
+    return res.status(500).json({
+        message: "Error updating garage"
+    });
+}
 };
 
 const deleteGarage = async (req, res) => {

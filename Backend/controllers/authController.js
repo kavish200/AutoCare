@@ -1,5 +1,6 @@
 const User = require("../models/userModel");
 const crypto = require("crypto");
+const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const config = require("../config/config");
 const sessionModel = require("../models/sessionModel");
@@ -33,7 +34,7 @@ const register = async (req, res) => {
             })
         }
 
-        const hashedPassword = await crypto.createHash("sha256").update(password).digest("hex");
+        const hashedPassword = await bcrypt.hash(password, 12);
 
         const user = await User.create({
             username,
@@ -95,14 +96,46 @@ const login = async (req, res) => {
         })
     }
 
-    const hashedPassword = await crypto.createHash("sha256").update(password).digest("hex");
-    const isPasswordValid = hashedPassword === user.password;
+    let isPasswordValid = false;
+
+if (/^\$2[aby]\$/.test(user.password)) {
+
+    // Verify bcrypt password
+    isPasswordValid = await bcrypt.compare(
+        password,
+        user.password
+    );
+
+} else if (/^[a-f0-9]{64}$/i.test(user.password)) {
+
+    // Verify old SHA-256 password
+    const hashedPassword = crypto
+        .createHash("sha256")
+        .update(password)
+        .digest("hex");
+
+    isPasswordValid = hashedPassword === user.password;
+
+    // Migrate old password to bcrypt
+    if (isPasswordValid) {
+        user.password = await bcrypt.hash(password, 12);
+        await user.save();
+    }
+}
 
     if(!isPasswordValid) {
         return res.status(401).json({
             message: "Invalid email or password"
         })
     }
+
+    console.log("Account status:", user.accountStatus);
+
+    if (user.accountStatus === "SUSPENDED") {
+    return res.status(403).json({
+        message: "Your account has been suspended. Please contact the administrator."
+    });
+}
 
     const refreshToken = jwt.sign({
         id: user._id,
@@ -226,7 +259,6 @@ const updateProfile = async (req, res) => {
 };
 
 // Refresh the access token using refresh token
-
 const refreshToken = async (req, res) => {
     try {
         const oldRefreshToken = req.cookies.refreshToken;
@@ -237,16 +269,19 @@ const refreshToken = async (req, res) => {
             });
         }
 
+        // Verify refresh token
         const decoded = jwt.verify(
             oldRefreshToken,
             config.JWT_SECRET
         );
 
+        // Hash existing refresh token
         const refreshTokenHash = crypto
             .createHash("sha256")
             .update(oldRefreshToken)
             .digest("hex");
 
+        // Find active session
         const session = await sessionModel.findOne({
             user: decoded.id,
             refreshTokenHash,
@@ -259,32 +294,80 @@ const refreshToken = async (req, res) => {
             });
         }
 
-        // Generate new refresh token
-        const newRefreshToken = jwt.sign({
-            id: decoded.id,
-            role: decoded.role
-        }, config.JWT_SECRET, {
-            expiresIn: "7d"
-        });
+        // Fetch latest user information
+        const user = await User.findById(decoded.id)
+            .select("accountStatus role verified");
 
-        // Update refresh token hash
+        if (!user) {
+            return res.status(401).json({
+                message: "User not found"
+            });
+        }
+
+        // Prevent suspended users from refreshing tokens
+        if (user.accountStatus === "SUSPENDED") {
+            return res.status(403).json({
+                message: "Your account has been suspended. Please contact the administrator."
+            });
+        }
+
+        // Check email verification
+        if (!user.verified) {
+            return res.status(403).json({
+                message: "Email not verified"
+            });
+        }
+
+        // Generate new refresh token
+        // Generate unique refresh token
+const newRefreshToken = jwt.sign({
+    id: user._id,
+    role: user.role
+}, config.JWT_SECRET, {
+    expiresIn: "7d",
+    jwtid: crypto.randomUUID()
+});
+
+        // Hash new refresh token
         const newRefreshTokenHash = crypto
             .createHash("sha256")
             .update(newRefreshToken)
             .digest("hex");
 
-        session.refreshTokenHash = newRefreshTokenHash;
-        await session.save();
+        // Update session
+        // Atomically update the refresh token
+const updatedSession = await sessionModel.findOneAndUpdate(
+    {
+        _id: session._id,
+        refreshTokenHash: refreshTokenHash,
+        revoked: false
+    },
+    {
+        $set: {
+            refreshTokenHash: newRefreshTokenHash
+        }
+    },
+    {
+        new: true
+    }
+);
 
-        // Generate new access token with role
+if (!updatedSession) {
+    return res.status(401).json({
+        message: "Refresh token is no longer valid. Please login again."
+    });
+}
+
+        // Generate new access token
         const accessToken = jwt.sign({
-            id: decoded.id,
-            role: decoded.role,
+            id: user._id,
+            role: user.role,
             sessionId: session._id
         }, config.JWT_SECRET, {
             expiresIn: "15m"
         });
 
+        // Set new refresh token cookie
         res.cookie("refreshToken", newRefreshToken, {
             httpOnly: true,
             secure: true,
