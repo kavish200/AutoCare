@@ -9,8 +9,6 @@ const validate = (schema) => {
                 (detail) => detail.message
             );
 
-            console.log("Validation errors:", errors);
-
             return res.status(400).json({
                 message: "Validation failed",
                 errors

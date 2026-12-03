@@ -34,5 +34,23 @@ const bookingSchema = new mongoose.Schema({
     timestamps: true
 })
 
+bookingSchema.index(
+    {
+        customer: 1,
+        vehicle: 1,
+        garage: 1,
+        service: 1,
+        appointmentDate: 1
+    },
+    {
+        unique: true,
+        partialFilterExpression: {
+            status: {
+                $in: ["BOOKED", "CONFIRMED"]
+            }
+        }
+    }
+);
+
 const Booking = mongoose.model("Booking", bookingSchema);
 module.exports = Booking;

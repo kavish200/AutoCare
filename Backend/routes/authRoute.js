@@ -12,13 +12,19 @@ const validate = require("../middlewares/validationMiddleware");
 const {
     registerSchema,
     loginSchema,
-    verifyEmailSchema
+    verifyEmailSchema,
+    updateProfileSchema
 } = require("../validators/authValidator");
 
 router.post("/login", loginLimiter, validate(loginSchema), login);
 router.post("/register", registerLimiter, validate(registerSchema), register);
 router.get("/getMe", verifyToken, getMe);
-router.put("/updateProfile", verifyToken, updateProfile);
+router.put(
+    "/updateProfile",
+    verifyToken,
+    validate(updateProfileSchema),
+    updateProfile
+);
 router.get("/refreshToken", refreshLimiter, refreshToken);
 router.get("/logout", logout);
 router.post("/verifyEmail", otpLimiter, validate(verifyEmailSchema), verifyEmail);

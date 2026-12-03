@@ -4,6 +4,14 @@ const router = express.Router();
 const verifyToken = require("../middlewares/authMiddleware");
 const authorizeRole = require("../middlewares/roleMiddleware");
 
+const validate = require("../middlewares/validationMiddleware");
+const validateObjectId = require("../middlewares/validateObjectIdMiddleware");
+
+const {
+    bookingSchema,
+    bookingStatusSchema
+} = require("../validators/bookingValidator");
+
 const {
     createBooking,
     getBooking,
@@ -18,6 +26,7 @@ router.post(
     "/createBooking",
     verifyToken,
     authorizeRole("customer"),
+    validate(bookingSchema),
     createBooking
 );
 
@@ -25,6 +34,7 @@ router.get(
     "/getBooking/:id",
     verifyToken,
     authorizeRole("customer", "garageManager"),
+    validateObjectId,
     getBooking
 );
 
@@ -39,6 +49,7 @@ router.put(
     "/cancelBooking/:id",
     verifyToken,
     authorizeRole("customer"),
+    validateObjectId,
     cancelBooking
 );
 
@@ -54,6 +65,8 @@ router.put(
     "/updateBookingStatus/:id",
     verifyToken,
     authorizeRole("garageManager"),
+    validateObjectId,
+    validate(bookingStatusSchema),
     updateBookingStatus
 );
 

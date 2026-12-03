@@ -1,7 +1,8 @@
 const Service = require("../models/serviceModel");
 const Garage = require("../models/garageModel");
+const Booking = require("../models/bookingModel");
 
-const createService = async (req, res) => {
+const createService = async (req, res, next) => {
     try {
         const {name, price} = req.body;
 
@@ -25,15 +26,18 @@ const createService = async (req, res) => {
             message: "Service created successfully!",
             service
         });
-    } catch(err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        })
+    } catch (err) {
+    if (err.code === 11000) {
+        return res.status(409).json({
+            message: "A service with this name already exists in your garage."
+        });
     }
+
+    return next(err);
+}
 };
 
-const getServices = async (req, res) => {
+const getServices = async (req, res, next) => {
     try {
         const garage = await Garage.findOne({
             owner: req.user.id
@@ -49,25 +53,16 @@ const getServices = async (req, res) => {
             garage: garage._id,
         })
 
-        if(!services) {
-            return res.status(404).json({
-                message: "No services found!"
-            })
-        }
-
         res.status(200).json({
             message: "Services fetched successfully!",
             services
         })
-    } catch(err) {
-        res.status(500).json({
-            message: "Error fetching services",
-            error: err.message
-        })
+    } catch (err) {
+        return next(err);
     }
 };
 
-const getServicesById = async (req, res) => {
+const getServicesById = async (req, res, next) => {
     try {
         const garage = await Garage.findOne({
             owner: req.user.id
@@ -94,15 +89,12 @@ const getServicesById = async (req, res) => {
             message: "Services fetched successfully!",
             service
         })
-    } catch(err) {
-        res.status(500).json({
-            message: "Error fetching services",
-            error: err.message
-        })
+    } catch (err) {
+        return next(err);
     }
 };
 
-const updateService = async (req, res) => {
+const updateService = async (req, res, next) => {
     try {
         const {name, price} = req.body;
 
@@ -122,7 +114,10 @@ const updateService = async (req, res) => {
         }, {
             name,
             price
-        }, {new: true});
+        }, {
+    new: true,
+    runValidators: true
+});
 
         if(!service) {
             return res.status(404).json({
@@ -134,56 +129,79 @@ const updateService = async (req, res) => {
             message: "Service updated successfully!",
             service
         })
-    } catch(err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        })
+    } catch (err) {
+    if (err.code === 11000) {
+        return res.status(409).json({
+            message: "A service with this name already exists in your garage."
+        });
     }
+
+    return next(err);
+}
 };
 
-const deleteService = async (req, res) => {
+const deleteService = async (req, res, next) => {
     try {
         const garage = await Garage.findOne({
             owner: req.user.id
-        })
+        });
 
-        if(!garage) {
+        if (!garage) {
             return res.status(404).json({
                 message: "Garage not found!"
-            })
+            });
         }
 
-        const service = await Service.findOneAndDelete({
+        const service = await Service.findOne({
             _id: req.params.id,
             garage: garage._id
         });
 
-        if(!service) {
+        if (!service) {
             return res.status(404).json({
                 message: "Service not found!"
-            })
+            });
         }
 
-        res.status(200).json({
+        // Check associated bookings
+        const hasBookings = await Booking.exists({
+            service: service._id
+        });
+
+        if (hasBookings) {
+            return res.status(409).json({
+                message: "Service cannot be deleted because it has associated bookings."
+            });
+        }
+
+        const deletedService = await Service.findOneAndDelete({
+            _id: service._id,
+            garage: garage._id
+        });
+
+        return res.status(200).json({
             message: "Service deleted successfully!",
-            service
-        })
-    } catch(err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        })
+            service: deletedService
+        });
+
+    } catch (err) {
+        return next(err);
     }
 };
 
-const getServicesByGarage = async (req, res) => {
+const getServicesByGarage = async (req, res, next) => {
     try {
         const garage = await Garage.findById(req.params.garageId);
 
-        if(!garage) {
+        if (!garage) {
             return res.status(404).json({
                 message: "Garage not found!"
+            });
+        }
+
+        if (garage.status !== "APPROVED") {
+            return res.status(403).json({
+                message: "This garage is currently unavailable."
             });
         }
 
@@ -191,15 +209,13 @@ const getServicesByGarage = async (req, res) => {
             garage: garage._id
         });
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Services fetched successfully!",
             services
         });
-    } catch(err) {
-        res.status(500).json({
-            message: "Error fetching services",
-            error: err.message
-        });
+
+    } catch (err) {
+        return next(err);
     }
 };
 

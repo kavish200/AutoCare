@@ -19,49 +19,45 @@ const {
 
 const verifyToken = require("../middlewares/authMiddleware");
 const authorizeRole = require("../middlewares/roleMiddleware");
+const validateObjectId = require("../middlewares/validateObjectIdMiddleware");
+const validateQuery = require("../middlewares/queryValidationMiddleware");
 
-// Get all garages
-router.get("/garages", verifyToken, authorizeRole("admin"), getAllGarages);
+const {
+    userQuerySchema,
+    bookingQuerySchema
+} = require("../validators/adminValidator");
 
-// Get pending garages
-router.get("/garages/pending", verifyToken, authorizeRole("admin"), getPendingGarages);
+// Protect all admin routes
+router.use(verifyToken, authorizeRole("admin"));
 
-// Approve garage
-router.put("/garages/:id/approve", verifyToken, authorizeRole("admin"), approveGarage);
+// Garage management
+router.get("/garages", getAllGarages);
 
-// Reject garage
-router.put("/garages/:id/reject", verifyToken, authorizeRole("admin"), rejectGarage);
+router.get("/garages/pending", getPendingGarages);
 
-// Suspend garage
-router.put("/garages/:id/suspend", verifyToken, authorizeRole("admin"), suspendGarage);
+router.put("/garages/:id/approve", validateObjectId, approveGarage);
 
-// Reactivate garage
-router.put("/garages/:id/reactivate", verifyToken, authorizeRole("admin"), reactivateGarage);
+router.put("/garages/:id/reject", validateObjectId, rejectGarage);
 
-//Dashboard stats
-router.get("/dashboard-stats", verifyToken, authorizeRole("admin"), getDashboardStats);
+router.put("/garages/:id/suspend", validateObjectId, suspendGarage);
 
-// Get all users
-router.get("/users", verifyToken, authorizeRole("admin"), getAllUsers);
+router.put("/garages/:id/reactivate", validateObjectId, reactivateGarage);
 
-// Suspend user
-router.put("/users/:id/suspend", verifyToken, authorizeRole("admin"), suspendUser);
+router.delete("/garages/:id", validateObjectId, deleteGarage);
 
-// Activate user
-router.put("/users/:id/activate", verifyToken, authorizeRole("admin"), activateUser);
+// Dashboard
+router.get("/dashboard-stats", getDashboardStats);
 
-// Get all bookings
-router.get("/bookings", verifyToken, authorizeRole("admin"), getAllBookings);
+// User management
+router.get("/users", validateQuery(userQuerySchema), getAllUsers);
 
-// Get booking details by ID
-router.get("/bookings/:id", verifyToken, authorizeRole("admin"), getBookingById);
+router.put("/users/:id/suspend", validateObjectId, suspendUser);
 
-// Delete garage
-router.delete(
-    "/garages/:id",
-    verifyToken,
-    authorizeRole("admin"),
-    deleteGarage
-);
+router.put("/users/:id/activate", validateObjectId, activateUser);
+
+// Booking management
+router.get("/bookings", validateQuery(bookingQuerySchema), getAllBookings);
+
+router.get("/bookings/:id", validateObjectId, getBookingById);
 
 module.exports = router;

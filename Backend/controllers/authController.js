@@ -9,7 +9,7 @@ const otpModel = require("../models/otpModel");
 const {generateOTP, getOtpHtml} = require("../utils/utils");
 
 // Register a new user
-const register = async (req, res) => {
+const register = async (req, res, next) => {
     try{
         const {username, email, password, phone, role} = req.body;
 
@@ -68,12 +68,15 @@ const register = async (req, res) => {
                 verified: user.verified
             },
         });
-    } catch(err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        })
+    } catch (err) {
+    if (err.code === 11000) {
+        return res.status(409).json({
+            message: "User already exists"
+        });
     }
+
+    return next(err);
+}
 }
 
 // Login existing user
@@ -137,12 +140,13 @@ if (/^\$2[aby]\$/.test(user.password)) {
     });
 }
 
-    const refreshToken = jwt.sign({
-        id: user._id,
-        role: user.role
-    }, config.JWT_SECRET, {
-        expiresIn: "7d"
-    })
+   const refreshToken = jwt.sign({
+    id: user._id,
+    role: user.role
+}, config.JWT_SECRET, {
+    expiresIn: "7d",
+    jwtid: crypto.randomUUID()
+});
 
     const refreshTokenHash = crypto.createHash("sha256").update(refreshToken).digest("hex");
 
@@ -181,7 +185,7 @@ if (/^\$2[aby]\$/.test(user.password)) {
 }
 
 // Get the details of the logged-in user
-const getMe = async (req, res) => {
+const getMe = async (req, res, next) => {
     try {
         const user = await User.findById(req.user.id).select("-password");
 
@@ -203,23 +207,14 @@ const getMe = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
 
-const updateProfile = async (req, res) => {
+const updateProfile = async (req, res, next) => {
     try {
         const { username, phone } = req.body;
-
-        if (!username || !phone) {
-            return res.status(400).json({
-                message: "Username and phone are required"
-            });
-        }
 
         const user = await User.findByIdAndUpdate(
             req.user.id,
@@ -239,7 +234,7 @@ const updateProfile = async (req, res) => {
             });
         }
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Profile updated successfully!",
             user: {
                 username: user.username,
@@ -251,15 +246,17 @@ const updateProfile = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Internal server error",
-            error: err.message
+    if (err.code === 11000) {
+        return res.status(409).json({
+            message: "Phone number is already registered."
         });
     }
-};
 
+    return next(err);
+}
+};
 // Refresh the access token using refresh token
-const refreshToken = async (req, res) => {
+const refreshToken = async (req, res, next) => {
     try {
         const oldRefreshToken = req.cookies.refreshToken;
 
@@ -381,10 +378,18 @@ if (!updatedSession) {
         });
 
     } catch (err) {
+    if (
+        err.name === "TokenExpiredError" ||
+        err.name === "JsonWebTokenError" ||
+        err.name === "NotBeforeError"
+    ) {
         return res.status(401).json({
-            message: "Invalid or expired refresh token"
+            message: "Invalid or expired refresh token. Please login again."
         });
     }
+
+    return next(err);
+}
 };
 
 const logout = async (req, res) => {
@@ -418,7 +423,7 @@ const logout = async (req, res) => {
     })
 }
 
-const verifyEmail = async (req, res) => {
+const verifyEmail = async (req, res, next) => {
     try {
         const { email, otp } = req.body;
 
@@ -460,11 +465,8 @@ const verifyEmail = async (req, res) => {
         });
 
     } catch (err) {
-        return res.status(500).json({
-            message: "Internal server error",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
 module.exports = {login, logout, register, getMe, updateProfile, refreshToken, verifyEmail};

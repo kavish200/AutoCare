@@ -1,9 +1,10 @@
+const mongoose = require("mongoose");
 const Garage = require("../models/garageModel");
 const User = require("../models/userModel");
 const Booking = require("../models/bookingModel");
 const Service = require("../models/serviceModel");
 
-const getAllGarages = async (req, res) => {
+const getAllGarages = async (req, res, next) => {
     try {
         const garages = await Garage.find()
             .populate("owner", "username email phone")
@@ -16,14 +17,11 @@ const getAllGarages = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error fetching garages",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const getPendingGarages = async (req, res) => {
+const getPendingGarages = async (req, res, next) => {
     try {
         const garages = await Garage.find({
             status: "PENDING"
@@ -38,14 +36,11 @@ const getPendingGarages = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error fetching pending garages",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const approveGarage = async (req, res) => {
+const approveGarage = async (req, res, next) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
@@ -61,23 +56,39 @@ const approveGarage = async (req, res) => {
             });
         }
 
-        garage.status = "APPROVED";
-        await garage.save();
+        const updatedGarage = await Garage.findOneAndUpdate(
+            {
+                _id: garage._id,
+                status: "PENDING"
+            },
+            {
+                $set: {
+                    status: "APPROVED"
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
 
-        res.status(200).json({
+        if (!updatedGarage) {
+            return res.status(409).json({
+                message: "Garage status has changed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
             message: "Garage approved successfully!",
-            garage
+            garage: updatedGarage
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error approving garage",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const rejectGarage = async (req, res) => {
+const rejectGarage = async (req, res, next) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
@@ -93,23 +104,39 @@ const rejectGarage = async (req, res) => {
             });
         }
 
-        garage.status = "REJECTED";
-        await garage.save();
+        const updatedGarage = await Garage.findOneAndUpdate(
+            {
+                _id: garage._id,
+                status: "PENDING"
+            },
+            {
+                $set: {
+                    status: "REJECTED"
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
 
-        res.status(200).json({
+        if (!updatedGarage) {
+            return res.status(409).json({
+                message: "Garage status has changed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
             message: "Garage rejected successfully!",
-            garage
+            garage: updatedGarage
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error rejecting garage",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const suspendGarage = async (req, res) => {
+const suspendGarage = async (req, res, next) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
@@ -125,23 +152,39 @@ const suspendGarage = async (req, res) => {
             });
         }
 
-        garage.status = "SUSPENDED";
-        await garage.save();
+        const updatedGarage = await Garage.findOneAndUpdate(
+            {
+                _id: garage._id,
+                status: "APPROVED"
+            },
+            {
+                $set: {
+                    status: "SUSPENDED"
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
 
-        res.status(200).json({
+        if (!updatedGarage) {
+            return res.status(409).json({
+                message: "Garage status has changed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
             message: "Garage suspended successfully!",
-            garage
+            garage: updatedGarage
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error suspending garage",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const reactivateGarage = async (req, res) => {
+const reactivateGarage = async (req, res, next) => {
     try {
         const garage = await Garage.findById(req.params.id);
 
@@ -157,67 +200,116 @@ const reactivateGarage = async (req, res) => {
             });
         }
 
-        garage.status = "APPROVED";
-        await garage.save();
+        const updatedGarage = await Garage.findOneAndUpdate(
+            {
+                _id: garage._id,
+                status: "SUSPENDED"
+            },
+            {
+                $set: {
+                    status: "APPROVED"
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
 
-        res.status(200).json({
+        if (!updatedGarage) {
+            return res.status(409).json({
+                message: "Garage status has changed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
             message: "Garage reactivated successfully!",
-            garage
+            garage: updatedGarage
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error reactivating garage",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const deleteGarage = async (req, res) => {
+const deleteGarage = async (req, res, next) => {
+    let session;
+
     try {
-        const garage = await Garage.findById(req.params.id);
+        session = await mongoose.startSession();
 
-        if (!garage) {
-            return res.status(404).json({
-                message: "Garage not found!"
-            });
-        }
+        await session.withTransaction(async () => {
 
-        if (garage.status !== "REJECTED") {
-            return res.status(400).json({
-                message: "Only rejected garages can be deleted."
-            });
-        }
+            const garage = await Garage.findById(req.params.id)
+                .session(session);
 
-        const hasBookings = await Booking.exists({
-            garage: garage._id
+            if (!garage) {
+                throw Object.assign(
+                    new Error("Garage not found!"),
+                    { statusCode: 404 }
+                );
+            }
+
+            if (garage.status !== "REJECTED") {
+                throw Object.assign(
+                    new Error("Only rejected garages can be deleted."),
+                    { statusCode: 400 }
+                );
+            }
+
+            const hasBookings = await Booking.exists({
+                garage: garage._id
+            }).session(session);
+
+            if (hasBookings) {
+                throw Object.assign(
+                    new Error("Garage has existing bookings and cannot be deleted."),
+                    { statusCode: 409 }
+                );
+            }
+
+            await Service.deleteMany(
+                { garage: garage._id },
+                { session }
+            );
+
+            const deletedGarage = await Garage.findOneAndDelete(
+                {
+                    _id: garage._id,
+                    status: "REJECTED"
+                },
+                { session }
+            );
+
+            if (!deletedGarage) {
+                throw Object.assign(
+                    new Error("Garage status has changed."),
+                    { statusCode: 409 }
+                );
+            }
         });
 
-        if (hasBookings) {
-            return res.status(400).json({
-                message: "Garage has existing bookings and cannot be deleted."
-            });
-        }
-
-        await Service.deleteMany({
-            garage: garage._id
-        });
-
-        await Garage.findByIdAndDelete(garage._id);
-
-        res.status(200).json({
+        return res.status(200).json({
             message: "Garage deleted successfully!"
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error deleting garage",
-            error: err.message
+    if ([400, 404, 409].includes(err.statusCode)) {
+        return res.status(err.statusCode).json({
+            message: err.message
         });
     }
+
+    return next(err);
+
+} finally {
+    if (session) {
+        await session.endSession();
+    }
+}
 };
 
-const getDashboardStats = async (req, res) => {
+const getDashboardStats = async (req, res, next) => {
     try {
         const totalUsers = await User.countDocuments();
         const totalCustomers = await User.countDocuments({ role: "customer" });
@@ -256,51 +348,49 @@ const getDashboardStats = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error fetching dashboard statistics",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const getAllUsers = async (req, res) => {
+const getAllUsers = async (req, res, next) => {
     try {
+        const { role, status } = req.validatedQuery;
+
         const filter = {
             role: { $ne: "admin" }
         };
 
-        if (req.query.role && req.query.role !== "admin") {
-            filter.role = req.query.role;
+        if (role) {
+            filter.role = role;
         }
 
-        if (req.query.status) {
-            filter.accountStatus = req.query.status.toUpperCase();
+        if (status) {
+            filter.accountStatus = status;
         }
 
         const users = await User.find(filter)
             .select("-password")
             .sort({ createdAt: -1 });
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "Users fetched successfully!",
             totalUsers: users.length,
             users
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error fetching users",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const getAllBookings = async (req, res) => {
+const getAllBookings = async (req, res, next) => {
     try {
+        const { status } = req.validatedQuery;
+
         const filter = {};
 
-        if (req.query.status) {
-            filter.status = req.query.status.toUpperCase();
+        if (status) {
+            filter.status = status;
         }
 
         const bookings = await Booking.find(filter)
@@ -310,21 +400,18 @@ const getAllBookings = async (req, res) => {
             .populate("service", "name price")
             .sort({ createdAt: -1 });
 
-        res.status(200).json({
+        return res.status(200).json({
             message: "All bookings fetched successfully!",
             totalBookings: bookings.length,
             bookings
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error fetching all bookings",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const getBookingById = async (req, res) => {
+const getBookingById = async (req, res, next) => {
     try {
         const booking = await Booking.findById(req.params.id)
             .populate("customer", "username email phone")
@@ -344,16 +431,14 @@ const getBookingById = async (req, res) => {
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error fetching booking details",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const suspendUser = async (req, res) => {
+const suspendUser = async (req, res, next) => {
     try {
-        const user = await User.findById(req.params.id).select("-password");
+        const user = await User.findById(req.params.id)
+            .select("-password");
 
         if (!user) {
             return res.status(404).json({
@@ -361,7 +446,6 @@ const suspendUser = async (req, res) => {
             });
         }
 
-        // Admin accounts cannot be suspended through this API
         if (user.role === "admin") {
             return res.status(403).json({
                 message: "Admin accounts cannot be suspended."
@@ -374,25 +458,43 @@ const suspendUser = async (req, res) => {
             });
         }
 
-        user.accountStatus = "SUSPENDED";
-        await user.save();
+        const updatedUser = await User.findOneAndUpdate(
+            {
+                _id: user._id,
+                role: { $ne: "admin" },
+                accountStatus: "ACTIVE"
+            },
+            {
+                $set: {
+                    accountStatus: "SUSPENDED"
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        ).select("-password");
 
-        res.status(200).json({
+        if (!updatedUser) {
+            return res.status(409).json({
+                message: "User account has changed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
             message: "User suspended successfully!",
-            user
+            user: updatedUser
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error suspending user",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
 
-const activateUser = async (req, res) => {
+const activateUser = async (req, res, next) => {
     try {
-        const user = await User.findById(req.params.id).select("-password");
+        const user = await User.findById(req.params.id)
+            .select("-password");
 
         if (!user) {
             return res.status(404).json({
@@ -412,19 +514,38 @@ const activateUser = async (req, res) => {
             });
         }
 
-        user.accountStatus = "ACTIVE";
-        await user.save();
+        const updatedUser = await User.findOneAndUpdate(
+            {
+                _id: user._id,
+                role: { $ne: "admin" },
+                accountStatus: "SUSPENDED"
+            },
+            {
+                $set: {
+                    accountStatus: "ACTIVE"
+                }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        ).select("-password");
 
-        res.status(200).json({
+        if (!updatedUser) {
+            return res.status(409).json({
+                message: "User account has changed. Please refresh and try again."
+            });
+        }
+
+        return res.status(200).json({
             message: "User activated successfully!",
-            user
+            user: updatedUser
         });
 
     } catch (err) {
-        res.status(500).json({
-            message: "Error activating user",
-            error: err.message
-        });
-    }
+    return next(err);
+}
 };
+
+
 module.exports = { getAllGarages, getPendingGarages, approveGarage, rejectGarage, suspendGarage, reactivateGarage, deleteGarage, getDashboardStats, getAllUsers, suspendUser, activateUser,getAllBookings, getBookingById};

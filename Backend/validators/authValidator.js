@@ -33,8 +33,26 @@ const verifyEmailSchema = Joi.object({
     otp: Joi.string().pattern(/^[0-9]{6}$/).required()
 }).required();
 
+// Profile update validation
+const updateProfileSchema = Joi.object({
+
+    username: Joi.string()
+        .trim()
+        .min(3)
+        .max(50)
+        .required(),
+
+    phone: Joi.number()
+        .integer()
+        .min(1000000000)
+        .max(9999999999)
+        .required()
+
+}).required();
+
 module.exports = {
     registerSchema,
     loginSchema,
-    verifyEmailSchema
+    verifyEmailSchema,
+    updateProfileSchema
 };
