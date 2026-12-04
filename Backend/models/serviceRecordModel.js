@@ -24,4 +24,4 @@ const serviceRecordSchema = new mongoose.Schema({
 });
 
 const ServiceRecord = mongoose.model("serviceRecords", serviceRecordSchema);
-modeule.exports = ServiceRecord;
+module.exports = ServiceRecord;

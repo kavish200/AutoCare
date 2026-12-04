@@ -9,12 +9,22 @@ const serviceSchema = new mongoose.Schema({
     name: {
         type: String,
         required: true,
-        trim: true
+        trim: true,
+        minlength: 3,
+        maxlength: 100
     },
     price: {
         type: Number,
         required: true,
-        min: 0
+        min: 0,
+        max: 1000000,
+        validate: {
+            validator: function (value) {
+                return Number.isFinite(value) &&
+                    Number(value.toFixed(2)) === value;
+            },
+            message: "Price must have at most two decimal places."
+        }
     }
 }, {
     timestamps: true

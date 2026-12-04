@@ -15,6 +15,7 @@ import AdminDashboard from './pages/admin/AdminDashboard'
 import ManageGarages from "./pages/admin/ManageGarages";
 import ManageUsers from "./pages/admin/ManageUsers";
 import AdminManageBookings from "./pages/admin/ManageBookings";
+import Home from "./pages/Home";
 
 const DashboardPlaceholder = ({ title }) => {
   return (
@@ -27,7 +28,7 @@ const DashboardPlaceholder = ({ title }) => {
 const App = () => {
   return (
     <Routes>
-      <Route path="/" element={<Navigate to="/signup" />} />
+      <Route path="/" element={<Home />} />
 
       <Route path="/signup" element={<Signup />} />
       <Route path="/login" element={<Login />} />

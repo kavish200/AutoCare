@@ -4,22 +4,24 @@ const bookingSchema = new mongoose.Schema({
     customer: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
-        required: true,
+        required: true
     },
     vehicle: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Vehicle",
         required: true,
+        index: true
     },
     garage: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Garage",
-        required: true,
+        required: true
     },
     service: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "Service",
         required: true,
+        index: true
     },
     appointmentDate: {
         type: Date,
@@ -29,11 +31,13 @@ const bookingSchema = new mongoose.Schema({
         type: String,
         enum: ["BOOKED", "CONFIRMED", "CANCELLED", "COMPLETED"],
         default: "BOOKED",
+        required: true
     }
 }, {
     timestamps: true
-})
+});
 
+// Prevent duplicate active bookings
 bookingSchema.index(
     {
         customer: 1,
@@ -52,5 +56,15 @@ bookingSchema.index(
     }
 );
 
+// Customer booking history
+bookingSchema.index({ customer: 1, createdAt: -1 });
+
+// Garage booking history
+bookingSchema.index({ garage: 1, createdAt: -1 });
+
+// Admin booking filtering
+bookingSchema.index({ status: 1, createdAt: -1 });
+
 const Booking = mongoose.model("Booking", bookingSchema);
+
 module.exports = Booking;
