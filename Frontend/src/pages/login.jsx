@@ -52,19 +52,19 @@ const Login = () => {
     };
 
     const handleSubmit = async (e) => {
-
         e.preventDefault();
 
         if (loading) return;
 
         setError("");
 
-        try {
+        const email = formData.email.trim().toLowerCase();
 
+        try {
             setLoading(true);
 
             const response = await api.post("/auth/login", {
-                email: formData.email.trim().toLowerCase(),
+                email,
                 password: formData.password
             });
 
@@ -89,6 +89,28 @@ const Login = () => {
 
         } catch (err) {
 
+            if (err.response?.data?.code === "EMAIL_NOT_VERIFIED") {
+                try {
+                    await api.post("/auth/resendOTP", {
+                        email,
+                        password: formData.password
+                    });
+
+                    navigate("/verify-email", {
+                        state: { email },
+                        replace: true
+                    });
+
+                } catch (resendError) {
+                    setError(
+                        resendError.response?.data?.message ||
+                        "Unable to send OTP. Please try again later."
+                    );
+                }
+
+                return;
+            }
+
             setError(
                 err.response?.data?.message ||
                 "Login failed. Please try again."
@@ -98,6 +120,7 @@ const Login = () => {
             setLoading(false);
         }
     };
+
 
     const features = [
         {

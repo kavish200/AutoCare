@@ -33,6 +33,20 @@ const verifyEmailSchema = Joi.object({
     otp: Joi.string().pattern(/^[0-9]{6}$/).required()
 }).required();
 
+// Resend OTP validation
+const resendOTPSchema = Joi.object({
+    email: Joi.string()
+        .trim()
+        .email()
+        .lowercase()
+        .required(),
+
+    password: Joi.string()
+        .min(8)
+        .max(72, "utf8")
+        .required()
+}).required();
+
 // Profile update validation
 const updateProfileSchema = Joi.object({
 
@@ -54,5 +68,6 @@ module.exports = {
     registerSchema,
     loginSchema,
     verifyEmailSchema,
+    resendOTPSchema,
     updateProfileSchema
 };

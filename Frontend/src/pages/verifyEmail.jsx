@@ -29,6 +29,10 @@ const VerifyEmail = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [verified, setVerified] = useState(false);
+    const [showResend, setShowResend] = useState(false);
+    const [password, setPassword] = useState("");
+    const [resending, setResending] = useState(false);
+    const [success, setSuccess] = useState("");
 
     // Handle OTP input
     const handleOtpChange = (e) => {
@@ -46,7 +50,7 @@ const VerifyEmail = () => {
 
         e.preventDefault();
 
-        if (loading || verified) return;
+        if (loading || resending || verified) return;
 
         setError("");
 
@@ -82,6 +86,31 @@ const VerifyEmail = () => {
         } finally {
 
             setLoading(false);
+        }
+    };
+
+    const handleResendOTP = async (e) => {
+        e.preventDefault();
+        if (loading || resending || verified) return;
+        setError("");
+        setSuccess("");
+        if (!email.trim() || !password) {
+            setError("Enter your registered email and password.");
+            return;
+        }
+        try {
+            setResending(true);
+            await api.post("/auth/resendOTP", {
+                email: email.trim().toLowerCase(), password
+            });
+            setOtp("");
+            setShowResend(false);
+            setSuccess("New OTP sent successfully! Check your inbox.");
+        } catch (err) {
+            setError(err.response?.data?.message || "Unable to resend OTP. Please try again.");
+        } finally {
+            setPassword("");
+            setResending(false);
         }
     };
 
@@ -235,6 +264,13 @@ const VerifyEmail = () => {
 
                         )}
 
+                        {success && (
+                            <div role="status" className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-700">
+                                <CircleCheck size={19} className="shrink-0" />
+                                <p className="min-w-0 break-words">{success}</p>
+                            </div>
+                        )}
+
                         {/* Verification Form */}
                         <form
                             onSubmit={handleSubmit}
@@ -266,6 +302,8 @@ const VerifyEmail = () => {
                                         value={email}
                                         onChange={(e) => {
                                             setEmail(e.target.value);
+                                            setPassword("");
+                                            setSuccess("");
                                             setOtp("");
                                             setError("");
                                         }}
@@ -273,7 +311,7 @@ const VerifyEmail = () => {
                                         autoComplete="email"
                                         autoCapitalize="none"
                                         spellCheck={false}
-                                        disabled={loading}
+                                        disabled={loading || resending}
                                         required
                                         className="w-full min-w-0 rounded-xl border border-gray-200 bg-gray-50 py-3.5 pl-11 pr-4 text-base text-gray-800 outline-none focus:border-primary focus:bg-white focus:ring-4 focus:ring-purple-100 disabled:opacity-60"
                                     />
@@ -334,7 +372,7 @@ const VerifyEmail = () => {
                                         onChange={handleOtpChange}
                                         maxLength={6}
                                         pattern="[0-9]{6}"
-                                        disabled={loading}
+                                        disabled={loading || resending}
                                         aria-describedby="otp-help"
                                         required
                                         className="absolute inset-0 h-full w-full cursor-text rounded-xl border-0 bg-transparent text-transparent caret-transparent outline-none focus:ring-2 focus:ring-primary disabled:cursor-not-allowed"
@@ -370,7 +408,7 @@ const VerifyEmail = () => {
                             {/* Verify Button */}
                             <button
                                 type="submit"
-                                disabled={loading || otp.length !== 6}
+                                disabled={loading || resending || otp.length !== 6}
                                 aria-busy={loading}
                                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3.5 text-sm font-semibold text-white shadow-lg shadow-purple-100 transition-colors hover:bg-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
                             >
@@ -403,6 +441,37 @@ const VerifyEmail = () => {
                             </button>
 
                         </form>
+
+                        {/* Resend OTP Section */}
+                        <div className="mt-6 text-center">
+                            <p className="text-sm text-gray-500">
+                                Didn't receive the OTP?{" "}
+                                <button type="button" disabled={loading || resending}
+                                    onClick={() => {
+                                        setShowResend(previous => !previous);
+                                        setPassword("");
+                                        setError("");
+                                        setSuccess("");
+                                    }}
+                                    className="font-semibold text-primary hover:underline disabled:opacity-50">
+                                    {showResend ? "Cancel" : "Resend OTP"}
+                                </button>
+                            </p>
+                            {showResend && (
+                                <form onSubmit={handleResendOTP} className="mt-4 space-y-4 rounded-xl border border-purple-100 bg-purple-50 p-4 text-left">
+                                    <label htmlFor="resend-password" className="block text-sm font-semibold text-gray-700">Confirm your password</label>
+                                    <input id="resend-password" type="password" value={password}
+                                        onChange={e => setPassword(e.target.value)}
+                                        placeholder="Enter registered password" autoComplete="current-password"
+                                        disabled={loading || resending} required
+                                        className="w-full min-w-0 rounded-xl border border-gray-200 bg-white px-4 py-3 text-base outline-none focus:border-primary focus:ring-2 focus:ring-purple-100" />
+                                    <button type="submit" disabled={loading || resending || !password} aria-busy={resending}
+                                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-50">
+                                        {resending ? <><LoaderCircle size={18} className="animate-spin" /> Sending OTP...</> : "Send New OTP"}
+                                    </button>
+                                </form>
+                            )}
+                        </div>
 
                         {/* Email Help */}
                         <div className="mt-6 flex items-start gap-3 rounded-xl border border-purple-100 bg-purple-50 p-4">

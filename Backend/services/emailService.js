@@ -1,41 +1,56 @@
+const { google } = require("googleapis");
 const nodemailer = require("nodemailer");
 const config = require("../config/config");
 
-const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-        type: "OAuth2",
-        user: config.GOOGLE_USER,
-        clientId: config.GOOGLE_CLIENT_ID,
-        clientSecret: config.GOOGLE_CLIENT_SECRET,
-        refreshToken: config.GOOGLE_REFRESH_TOKEN
-    }
+const oauth2Client = new google.auth.OAuth2(
+    config.GOOGLE_CLIENT_ID,
+    config.GOOGLE_CLIENT_SECRET
+);
+
+oauth2Client.setCredentials({
+    refresh_token: config.GOOGLE_REFRESH_TOKEN
 });
 
-transporter.verify((error, success) => {
-  if (error) {
-    console.error('Error connecting to email server:', error);
-  } else {
-    console.log('Email server is ready to send messages');
-  }
+const gmail = google.gmail({
+    version: "v1",
+    auth: oauth2Client
+});
+
+// Generate email without using SMTP
+const transporter = nodemailer.createTransport({
+    streamTransport: true,
+    buffer: true,
+    newline: "windows"
 });
 
 const sendEmail = async (to, subject, text, html) => {
-  try {
-    const info = await transporter.sendMail({
-      from: `"AutoCare" <${config.GOOGLE_USER}>`, // sender address
-      to, // list of receivers
-      subject, // Subject line
-      text, // plain text body
-      html, // html body
-    });
+    try {
+        const email = await transporter.sendMail({
+            from: `"AutoCare" <${config.GOOGLE_USER}>`,
+            to,
+            subject,
+            text,
+            html
+        });
 
-    console.log('Message sent: %s', info.messageId);
-    console.log('Preview URL: %s', nodemailer.getTestMessageUrl(info));
-  } catch (error) {
-    console.error('Error sending email:', error);
-  }
+        const raw = email.message.toString("base64url");
+
+        const response = await gmail.users.messages.send({
+            userId: "me",
+            requestBody: { raw }
+        }, {
+            timeout: 15000
+        });
+
+        console.log("Email sent successfully!");
+
+        return response.data;
+
+    } catch (error) {
+        console.error("Email delivery failed:", error.message);
+
+        throw new Error("Unable to send verification email.");
+    }
 };
 
-// module.exports = transporter;
 module.exports = sendEmail;

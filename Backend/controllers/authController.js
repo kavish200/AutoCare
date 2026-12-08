@@ -7,57 +7,112 @@ const sessionModel = require("../models/sessionModel");
 const sendEmail = require("../services/emailService");
 const otpModel = require("../models/otpModel");
 const {generateOTP, getOtpHtml} = require("../utils/utils");
+const otpRequestsInProgress = new Set();
 
 // Register a new user
 const register = async (req, res, next) => {
-    try{
-        const {username, email, password, phone, role} = req.body;
+
+    let lockedUserId = null;
+
+    try {
+        const { username, email, password, phone, role } = req.body;
 
         const assignedRole = role || "customer";
 
+        // Prevent unauthorized role registration
         if (!["customer", "garageManager"].includes(assignedRole)) {
             return res.status(403).json({
-            message: "You are not allowed to register with this role."
-        });
-    }
-
-        const isAlreadyRegistered = await User.findOne({
-            $or: [
-                {email},
-                {phone}
-            ]
-        })
-
-        if(isAlreadyRegistered) {
-            return res.status(409).json({
-            message: "User already exists"
-            })
+                message: "You are not allowed to register with this role."
+            });
         }
 
+        // Check existing user
+        const isAlreadyRegistered = await User.findOne({
+            $or: [
+                { email },
+                { phone }
+            ]
+        });
+
+        if (isAlreadyRegistered) {
+
+            if (
+                isAlreadyRegistered.email === email &&
+                !isAlreadyRegistered.verified &&
+                isAlreadyRegistered.accountStatus === "ACTIVE"
+            ) {
+                return res.status(409).json({
+                    message: "Account already registered but email is not verified.",
+                    code: "EMAIL_NOT_VERIFIED"
+                });
+            }
+
+            return res.status(409).json({
+                message: "User already exists"
+            });
+        }
+
+        // Hash password
         const hashedPassword = await bcrypt.hash(password, 12);
 
+        // Create new user
         const user = await User.create({
             username,
             email,
             password: hashedPassword,
             phone,
             role: assignedRole
-        })
+        });
 
+        const userId = user._id.toString();
+
+        // Prevent concurrent OTP requests
+        if (otpRequestsInProgress.has(userId)) {
+            return res.status(429).json({
+                message: "An OTP request is already in progress. Please wait.",
+                code: "OTP_REQUEST_IN_PROGRESS"
+            });
+        }
+
+        // Acquire OTP lock
+        otpRequestsInProgress.add(userId);
+        lockedUserId = userId;
+
+        // Generate OTP
         const otp = generateOTP();
         const html = getOtpHtml(otp);
 
-        const otpHash = crypto.createHash("sha256").update(otp).digest("hex");
+        const otpHash = crypto
+            .createHash("sha256")
+            .update(otp)
+            .digest("hex");
 
+        // Store OTP
         await otpModel.create({
-            email, 
+            email: user.email,
             user: user._id,
             otpHash
-        })
+        });
 
-        await sendEmail(email, "Your OTP code for verification", `Your OTP code is ${otp}`, html);
+        // Send verification email
+        try {
+            await sendEmail(
+                user.email,
+                "Your OTP code for verification",
+                `Your OTP code is ${otp}`,
+                html
+            );
 
-        res.status(201).json({
+        } catch (emailError) {
+
+            return res.status(503).json({
+                message: "Account created, but verification email could not be sent. Please request a new OTP.",
+                code: "OTP_DELIVERY_FAILED"
+            });
+        }
+
+        // Registration successful
+        return res.status(201).json({
             message: "User registered successfully!",
             user: {
                 id: user._id,
@@ -66,125 +121,149 @@ const register = async (req, res, next) => {
                 phone: user.phone,
                 role: user.role,
                 verified: user.verified
-            },
+            }
         });
-    } catch (err) {
-    if (err.code === 11000) {
-        return res.status(409).json({
-            message: "User already exists"
-        });
-    }
 
-    return next(err);
-}
-}
+    } catch (err) {
+
+        if (err.code === 11000) {
+            return res.status(409).json({
+                message: "User already exists"
+            });
+        }
+
+        return next(err);
+
+    } finally {
+
+        // Release OTP lock
+        if (lockedUserId !== null) {
+            otpRequestsInProgress.delete(lockedUserId);
+        }
+    }
+};
 
 // Login existing user
-const login = async (req, res) => {
-    const {email, password} = req.body;
+const login = async (req, res, next) => {
+    try {
+        const { email, password } = req.body;
 
-    const user = await User.findOne({ email })
-    .select("+password");
+        const user = await User.findOne({ email })
+            .select("+password");
 
-    if(!user) {
-        return res.status(404).json({
-            message: "Invalid email or password"
-        })
-    }
+        if (!user) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
 
-    if(!user.verified) {
-        return res.status(401).json({
-            message: "Email not verified"
-        })
-    }
+        let isPasswordValid = false;
 
-    let isPasswordValid = false;
+        // Verify bcrypt password
+        if (/^\$2[aby]\$/.test(user.password)) {
 
-if (/^\$2[aby]\$/.test(user.password)) {
+            isPasswordValid = await bcrypt.compare(
+                password,
+                user.password
+            );
 
-    // Verify bcrypt password
-    isPasswordValid = await bcrypt.compare(
-        password,
-        user.password
-    );
+        } else if (/^[a-f0-9]{64}$/i.test(user.password)) {
 
-} else if (/^[a-f0-9]{64}$/i.test(user.password)) {
+            // Verify legacy SHA-256 password
+            const hashedPassword = crypto
+                .createHash("sha256")
+                .update(password)
+                .digest("hex");
 
-    // Verify old SHA-256 password
-    const hashedPassword = crypto
-        .createHash("sha256")
-        .update(password)
-        .digest("hex");
+            isPasswordValid = hashedPassword === user.password;
 
-    isPasswordValid = hashedPassword === user.password;
+            // Migrate old password to bcrypt
+            if (isPasswordValid) {
+                user.password = await bcrypt.hash(password, 12);
+                await user.save();
+            }
+        }
 
-    // Migrate old password to bcrypt
-    if (isPasswordValid) {
-        user.password = await bcrypt.hash(password, 12);
-        await user.save();
-    }
-}
+        // Check password
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                message: "Invalid email or password"
+            });
+        }
 
-    if(!isPasswordValid) {
-        return res.status(401).json({
-            message: "Invalid email or password"
-        })
-    }
+        // Check account status
+        if (user.accountStatus !== "ACTIVE") {
+            return res.status(403).json({
+                message: "Your account is not active. Please contact the administrator."
+            });
+        }
 
-    console.log("Account status:", user.accountStatus);
+        // Check email verification
+        if (!user.verified) {
+            return res.status(401).json({
+                message: "Email not verified",
+                code: "EMAIL_NOT_VERIFIED"
+            });
+        }
 
-    if (user.accountStatus === "SUSPENDED") {
-    return res.status(403).json({
-        message: "Your account has been suspended. Please contact the administrator."
-    });
-}
+        // Generate refresh token
+        const refreshToken = jwt.sign({
+            id: user._id,
+            role: user.role
+        }, config.JWT_SECRET, {
+            expiresIn: "7d",
+            jwtid: crypto.randomUUID()
+        });
 
-   const refreshToken = jwt.sign({
-    id: user._id,
-    role: user.role
-}, config.JWT_SECRET, {
-    expiresIn: "7d",
-    jwtid: crypto.randomUUID()
-});
+        // Hash refresh token
+        const refreshTokenHash = crypto
+            .createHash("sha256")
+            .update(refreshToken)
+            .digest("hex");
 
-    const refreshTokenHash = crypto.createHash("sha256").update(refreshToken).digest("hex");
+        // Create session
+        const session = await sessionModel.create({
+            user: user._id,
+            refreshTokenHash,
+            ip: req.ip,
+            userAgent: req.headers["user-agent"],
+            expiresAt: new Date(
+                jwt.decode(refreshToken).exp * 1000
+            )
+        });
 
-    const session = await sessionModel.create({
-    user: user._id,
-    refreshTokenHash,
-    ip: req.ip,
-    userAgent: req.headers["user-agent"],
-    expiresAt: new Date(
-        jwt.decode(refreshToken).exp * 1000
-    )
-});
-
-    const accessToken = jwt.sign({
-        id: user._id,
-        role: user.role,
-        sessionId: session._id
-    }, config.JWT_SECRET, {
-        expiresIn: "15m"
-    })
-
-    res.cookie("refreshToken", refreshToken, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "strict",
-        maxAge: 7 * 24 * 60 * 60 * 1000
-    });
-
-    res.status(200).json({
-        message: "User loged in successfully!",
-        user: {
-            username: user.username,
-            email: user.email,
-            phone: user.phone,
+        // Generate access token
+        const accessToken = jwt.sign({
+            id: user._id,
             role: user.role,
-        },
-        accessToken
-    })
-}
+            sessionId: session._id
+        }, config.JWT_SECRET, {
+            expiresIn: "15m"
+        });
+
+        // Set refresh token cookie
+        res.cookie("refreshToken", refreshToken, {
+            httpOnly: true,
+            secure: true,
+            sameSite: "strict",
+            maxAge: 7 * 24 * 60 * 60 * 1000
+        });
+
+        return res.status(200).json({
+            message: "User logged in successfully!",
+            user: {
+                username: user.username,
+                email: user.email,
+                phone: user.phone,
+                role: user.role
+            },
+            accessToken
+        });
+
+    } catch (err) {
+        return next(err);
+    }
+};
 
 // Get the details of the logged-in user
 const getMe = async (req, res, next) => {
@@ -479,4 +558,127 @@ const verifyEmail = async (req, res, next) => {
 }
 };
 
-module.exports = {login, logout, register, getMe, updateProfile, refreshToken, verifyEmail};
+const resendOTP = async (req, res, next) => {
+
+    let lockedUserId = null;
+
+    try {
+        const { email, password } = req.body;
+
+        const user = await User.findOne({ email })
+            .select("+password");
+
+        if (!user) {
+            return res.status(401).json({
+                message: "Invalid email or password."
+            });
+        }
+
+        let isPasswordValid = false;
+
+        // Verify bcrypt password
+        if (/^\$2[aby]\$/.test(user.password)) {
+
+            isPasswordValid = await bcrypt.compare(
+                password,
+                user.password
+            );
+
+        } else if (/^[a-f0-9]{64}$/i.test(user.password)) {
+
+            // Verify legacy password
+            const hashedPassword = crypto
+                .createHash("sha256")
+                .update(password)
+                .digest("hex");
+
+            isPasswordValid = hashedPassword === user.password;
+        }
+
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                message: "Invalid email or password."
+            });
+        }
+
+        if (user.accountStatus !== "ACTIVE") {
+            return res.status(403).json({
+                message: "Your account is suspended."
+            });
+        }
+
+        if (user.verified) {
+            return res.status(400).json({
+                message: "Email is already verified. Please login."
+            });
+        }
+
+        const userId = user._id.toString();
+
+        // Prevent simultaneous OTP requests
+        if (otpRequestsInProgress.has(userId)) {
+            return res.status(429).json({
+                message: "An OTP request is already in progress. Please wait.",
+                code: "OTP_REQUEST_IN_PROGRESS"
+            });
+        }
+
+        // Acquire lock
+        otpRequestsInProgress.add(userId);
+        lockedUserId = userId;
+
+        // Generate fresh OTP
+        const otp = generateOTP();
+        const html = getOtpHtml(otp);
+
+        const otpHash = crypto
+            .createHash("sha256")
+            .update(otp)
+            .digest("hex");
+
+        // Remove previous OTPs
+        await otpModel.deleteMany({
+            user: user._id
+        });
+
+        // Store new OTP
+        await otpModel.create({
+            email: user.email,
+            user: user._id,
+            otpHash
+        });
+
+        // Send OTP using Gmail API
+        try {
+            await sendEmail(
+                user.email,
+                "Your OTP code for verification",
+                `Your OTP code is ${otp}`,
+                html
+            );
+
+        } catch (emailError) {
+
+            return res.status(503).json({
+                message: "Unable to send OTP. Please try again later.",
+                code: "OTP_DELIVERY_FAILED"
+            });
+        }
+
+        return res.status(200).json({
+            message: "New OTP sent successfully!"
+        });
+
+    } catch (err) {
+
+        return next(err);
+
+    } finally {
+
+        // Release lock even if an error occurs
+        if (lockedUserId !== null) {
+            otpRequestsInProgress.delete(lockedUserId);
+        }
+    }
+};
+module.exports = {login, logout, register, getMe, updateProfile, refreshToken, verifyEmail, resendOTP};

@@ -46,6 +46,7 @@ api.interceptors.response.use(
             "/auth/login",
             "/auth/register",
             "/auth/verifyEmail",
+            "/auth/resendOTP",
             "/auth/refreshToken",
             "/auth/logout"
         ];

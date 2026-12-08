@@ -223,15 +223,42 @@ const Signup = () => {
 
         } catch (err) {
 
+    const errorCode = err.response?.data?.code;
+
+    if (
+        errorCode === "EMAIL_NOT_VERIFIED" ||
+        errorCode === "OTP_DELIVERY_FAILED"
+    ) {
+        try {
+            await api.post("/auth/resendOTP", {
+                email,
+                password: formData.password
+            });
+
+            navigate("/verify-email", {
+                state: { email },
+                replace: true
+            });
+
+        } catch (resendError) {
             setError(
-                err.response?.data?.message ||
-                "Registration failed. Please try again."
+                resendError.response?.data?.message ||
+                "Unable to send OTP. Please try again later."
             );
-
-        } finally {
-
-            setLoading(false);
         }
+
+        return;
+    }
+
+    setError(
+        err.response?.data?.message ||
+        "Registration failed. Please try again."
+    );
+
+} finally {
+
+    setLoading(false);
+}
     };
 
     const features = [
