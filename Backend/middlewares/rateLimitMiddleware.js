@@ -35,8 +35,8 @@ const otpLimiter = rateLimit({
 
 // Refresh token rate limiter
 const refreshLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    limit: 30,
+    windowMs: 60 * 60 * 1000,
+    limit: 20,
     message: {
         message: "Too many refresh requests. Please try again later."
     },
