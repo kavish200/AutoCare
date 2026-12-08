@@ -38,7 +38,13 @@ const garageSchema = new mongoose.Schema({
         default: "PENDING",
         required: true,
         index: true
-    }
+    },
+    dependencyVersion: {
+    type: Number,
+    default: 0,
+    min: 0,
+    select: false
+}
 }, {
     timestamps: true
 });

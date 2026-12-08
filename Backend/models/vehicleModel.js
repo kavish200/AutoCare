@@ -44,7 +44,13 @@ const vehicleSchema = new mongoose.Schema({
         required: true,
         trim: true,
         maxlength: 30
-    }
+    },
+    bookingVersion: {
+    type: Number,
+    default: 0,
+    min: 0,
+    select: false
+}
 }, {
     timestamps: true
 });

@@ -257,6 +257,29 @@ const deleteGarage = async (req, res, next) => {
                 );
             }
 
+            // Coordinate with concurrent garage dependencies
+const lockedGarage = await Garage.findOneAndUpdate(
+    {
+        _id: garage._id,
+        status: "REJECTED"
+    },
+    {
+        $inc: { dependencyVersion: 1 }
+    },
+    {
+        new: true,
+        session,
+        timestamps: false
+    }
+);
+
+if (!lockedGarage) {
+    throw Object.assign(
+        new Error("Garage status has changed."),
+        { statusCode: 409 }
+    );
+}
+
             const hasBookings = await Booking.exists({
                 garage: garage._id
             }).session(session);

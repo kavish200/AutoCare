@@ -150,11 +150,14 @@ if (/^\$2[aby]\$/.test(user.password)) {
     const refreshTokenHash = crypto.createHash("sha256").update(refreshToken).digest("hex");
 
     const session = await sessionModel.create({
-        user: user._id,
-        refreshTokenHash,
-        ip: req.ip,
-        userAgent: req.headers["user-agent"]
-    })
+    user: user._id,
+    refreshTokenHash,
+    ip: req.ip,
+    userAgent: req.headers["user-agent"],
+    expiresAt: new Date(
+        jwt.decode(refreshToken).exp * 1000
+    )
+});
 
     const accessToken = jwt.sign({
         id: user._id,
@@ -209,7 +212,6 @@ const getMe = async (req, res, next) => {
     return next(err);
 }
 };
-
 
 const updateProfile = async (req, res, next) => {
     try {
@@ -279,10 +281,11 @@ const refreshToken = async (req, res, next) => {
 
         // Find active session
         const session = await sessionModel.findOne({
-            user: decoded.id,
-            refreshTokenHash,
-            revoked: false
-        });
+    user: decoded.id,
+    refreshTokenHash,
+    revoked: false,
+    expiresAt: { $gt: new Date() }
+});
 
         if (!session) {
             return res.status(401).json({
@@ -334,17 +337,22 @@ const newRefreshToken = jwt.sign({
         // Atomically update the refresh token
 const updatedSession = await sessionModel.findOneAndUpdate(
     {
-        _id: session._id,
-        refreshTokenHash: refreshTokenHash,
-        revoked: false
-    },
+    _id: session._id,
+    refreshTokenHash: refreshTokenHash,
+    revoked: false,
+    expiresAt: { $gt: new Date() }
+},
     {
         $set: {
-            refreshTokenHash: newRefreshTokenHash
+            refreshTokenHash: newRefreshTokenHash,
+            expiresAt: new Date(
+                jwt.decode(newRefreshToken).exp * 1000
+            )
         }
     },
     {
-        new: true
+        new: true,
+        runValidators: true
     }
 );
 
@@ -431,10 +439,13 @@ const verifyEmail = async (req, res, next) => {
             .update(otp)
             .digest("hex");
 
-        const otpDoc = await otpModel.findOne({
-            email,
-            otpHash
-        });
+       const otpDoc = await otpModel.findOneAndDelete({
+    email,
+    otpHash,
+    createdAt: {
+        $gt: new Date(Date.now() - 5 * 60 * 1000)
+    }
+});
 
         if (!otpDoc) {
             return res.status(400).json({

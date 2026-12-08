@@ -13,8 +13,12 @@ const cookieParser = require("cookie-parser");
 const PORT = config.PORT
 const errorHandler = require("./middlewares/errorMiddleware");
 
+if (config.NODE_ENV === "production") {
+    app.set("trust proxy", 1);
+}
+
 app.use(cors({
-    origin: "http://localhost:5173",
+    origin: config.FRONTEND_URL,
     credentials: true
 }));
 
@@ -44,6 +48,7 @@ app.use((req, res) => {
 // Centralized error handling
 app.use(errorHandler);
 
-app.listen(PORT, () => {
-    console.log("Listening on port 3000");
-})
+app.listen(PORT, "0.0.0.0", () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log(`Environment: ${config.NODE_ENV}`);
+});

@@ -2,91 +2,199 @@ const Vehicle = require("../models/vehicleModel");
 const Service = require("../models/serviceModel");
 const Garage = require("../models/garageModel");
 const Booking = require("../models/bookingModel");
+const mongoose = require("mongoose");
 
 const createBooking = async (req, res, next) => {
+    const session = await mongoose.startSession();
+
     try {
-        const {vehicle, service, garage, appointmentDate} = req.body;
+        const { vehicle, service, garage, appointmentDate } = req.body;
         const customer = req.user.id;
-        const vehicleData = await Vehicle.findById(vehicle);
 
-        if(!vehicleData) {
-            return res.status(404).json({
-                message: "Vehicle not found!"
-            })
-        }
+        const booking = await session.withTransaction(async () => {
 
-        if(vehicleData.owner.toString() !== customer) {
-            return res.status(403).json({
-                message: "You are not authorized to book this vehicle."
-            })
-        }
+            const vehicleData = await Vehicle.findById(vehicle)
+                .session(session);
 
-        const garageData = await Garage.findById(garage);
+            if (!vehicleData) {
+                throw Object.assign(
+                    new Error("Vehicle not found!"),
+                    { statusCode: 404 }
+                );
+            }
 
-        if(!garageData) {
-            return res.status(404).json({
-            message: "Garage not found!"
-        });
+            if (vehicleData.owner.toString() !== customer) {
+                throw Object.assign(
+                    new Error("You are not authorized to book this vehicle."),
+                    { statusCode: 403 }
+                );
+            }
+
+            // Coordinate with concurrent vehicle deletion
+const lockedVehicle = await Vehicle.findOneAndUpdate(
+    {
+        _id: vehicle,
+        owner: customer
+    },
+    {
+        $inc: { bookingVersion: 1 }
+    },
+    {
+        new: true,
+        session,
+        timestamps: false
     }
+);
 
-    // Check whether the garage is approved by Admin
-        if(garageData.status !== "APPROVED") {
-            return res.status(403).json({
-            message: "This garage is not approved for bookings."
-        });
-    }   
-        const serviceData = await Service.findById(service);
-
-        if(!serviceData) {
-            return res.status(404).json({
-                message: "Service not found!"
-            })
-        }
-
-        if(serviceData.garage.toString() !== garageData._id.toString()) {
-            return res.status(403).json({
-                message: "This service does not belong to the specified garage."
-            })
-        }
-
-        const existingBooking = await Booking.findOne({
-    customer,
-    vehicle,
-    garage,
-    service,
-    appointmentDate,
-    status: {
-        $in: ["BOOKED", "CONFIRMED"]
-    }
-});
-
-if (existingBooking) {
-    return res.status(409).json({
-        message: "An identical active booking already exists."
-    });
+if (!lockedVehicle) {
+    throw Object.assign(
+        new Error("Vehicle is no longer available."),
+        { statusCode: 409 }
+    );
 }
 
-        const booking = await Booking.create({
-            customer,
-            vehicle,
-            service,
-            garage,
-            appointmentDate
-        })
+            const garageData = await Garage.findById(garage)
+                .session(session);
 
-        res.status(201).json({
+            if (!garageData) {
+                throw Object.assign(
+                    new Error("Garage not found!"),
+                    { statusCode: 404 }
+                );
+            }
+
+            if (garageData.status !== "APPROVED") {
+                throw Object.assign(
+                    new Error("This garage is not approved for bookings."),
+                    { statusCode: 403 }
+                );
+            }
+
+// NEW CODE STARTS HERE
+
+const lockedGarage = await Garage.findOneAndUpdate(
+    {
+        _id: garage,
+        status: "APPROVED"
+    },
+    {
+        $inc: { dependencyVersion: 1 }
+    },
+    {
+        new: true,
+        session,
+        timestamps: false
+    }
+);
+
+if (!lockedGarage) {
+    throw Object.assign(
+        new Error("Garage is no longer available for bookings."),
+        { statusCode: 409 }
+    );
+}
+
+// NEW CODE ENDS HERE
+
+// Your existing service validation continues
+
+            const serviceData = await Service.findById(service)
+                .session(session);
+
+            if (!serviceData) {
+                throw Object.assign(
+                    new Error("Service not found!"),
+                    { statusCode: 404 }
+                );
+            }
+
+            if (serviceData.garage.toString() !== garageData._id.toString()) {
+                throw Object.assign(
+                    new Error("This service does not belong to the specified garage."),
+                    { statusCode: 403 }
+                );
+            }
+
+            // Coordinate with concurrent service deletion
+            const lockedService = await Service.findOneAndUpdate(
+                {
+                    _id: service,
+                    garage
+                },
+                {
+                    $inc: { bookingVersion: 1 }
+                },
+                {
+                    new: true,
+                    session,
+                    timestamps: false
+                }
+            );
+
+            if (!lockedService) {
+                throw Object.assign(
+                    new Error("Service is no longer available."),
+                    { statusCode: 409 }
+                );
+            }
+
+            // Prevent duplicate active bookings
+            const existingBooking = await Booking.findOne({
+                customer,
+                vehicle,
+                garage,
+                service,
+                appointmentDate,
+                status: {
+                    $in: ["BOOKED", "CONFIRMED"]
+                }
+            }).session(session);
+
+            if (existingBooking) {
+                throw Object.assign(
+                    new Error("An identical active booking already exists."),
+                    { statusCode: 409 }
+                );
+            }
+
+            const [newBooking] = await Booking.create(
+                [{
+                    customer,
+                    vehicle,
+                    service,
+                    garage,
+                    appointmentDate
+                }],
+                { session }
+            );
+
+            return newBooking;
+        });
+
+        return res.status(201).json({
             message: "Booking created successfully.",
             booking
-        })
-    } catch (err) {
-    if (err.code === 11000) {
-        return res.status(409).json({
-            message: "An identical active booking already exists."
         });
-    }
 
-    return next(err);
-}
+    } catch (err) {
+
+        if (err.code === 11000) {
+            return res.status(409).json({
+                message: "An identical active booking already exists."
+            });
+        }
+
+        if ([403, 404, 409].includes(err.statusCode)) {
+            return res.status(err.statusCode).json({
+                message: err.message
+            });
+        }
+
+        return next(err);
+
+    } finally {
+        await session.endSession();
+    }
 };
 
 const getBooking = async (req, res, next) => {

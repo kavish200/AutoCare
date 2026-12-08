@@ -1,6 +1,7 @@
 const Garage = require("../models/garageModel");
 const Booking = require("../models/bookingModel");
 const Service = require("../models/serviceModel");
+const mongoose = require("mongoose");
 
 const createGarage = async (req, res, next) => {
     try {
@@ -149,46 +150,100 @@ const updateGarage = async (req, res, next) => {
 };
 
 const deleteGarage = async (req, res, next) => {
+    const session = await mongoose.startSession();
+
     try {
-        const garage = await Garage.findById(req.params.id);
+        const deletedGarage = await session.withTransaction(async () => {
 
-        if (!garage) {
-            return res.status(404).json({
-                message: "Garage not found!"
-            });
-        }
+            const garage = await Garage.findById(req.params.id)
+                .session(session);
 
-        if (garage.owner.toString() !== req.user.id) {
-            return res.status(403).json({
-                message: "Access denied. You are not the owner of this garage."
-            });
-        }
+            if (!garage) {
+                throw Object.assign(
+                    new Error("Garage not found!"),
+                    { statusCode: 404 }
+                );
+            }
 
-        // Check associated bookings
-        const hasBookings = await Booking.exists({
-            garage: garage._id
+            // Verify garage ownership
+            if (garage.owner.toString() !== req.user.id) {
+                throw Object.assign(
+                    new Error(
+                        "Access denied. You are not the owner of this garage."
+                    ),
+                    { statusCode: 403 }
+                );
+            }
+
+            // Coordinate with booking and service creation
+            const lockedGarage = await Garage.findOneAndUpdate(
+                {
+                    _id: garage._id,
+                    owner: req.user.id
+                },
+                {
+                    $inc: { dependencyVersion: 1 }
+                },
+                {
+                    new: true,
+                    session,
+                    timestamps: false
+                }
+            );
+
+            if (!lockedGarage) {
+                throw Object.assign(
+                    new Error("Garage is no longer available."),
+                    { statusCode: 409 }
+                );
+            }
+
+            // Check associated bookings
+            const hasBookings = await Booking.exists({
+                garage: garage._id
+            }).session(session);
+
+            if (hasBookings) {
+                throw Object.assign(
+                    new Error(
+                        "Garage cannot be deleted because it has associated bookings."
+                    ),
+                    { statusCode: 409 }
+                );
+            }
+
+            // Check associated services
+            const hasServices = await Service.exists({
+                garage: garage._id
+            }).session(session);
+
+            if (hasServices) {
+                throw Object.assign(
+                    new Error(
+                        "Please delete all associated services before deleting the garage."
+                    ),
+                    { statusCode: 409 }
+                );
+            }
+
+            // Delete garage inside the transaction
+            const deleted = await Garage.findOneAndDelete(
+                {
+                    _id: garage._id,
+                    owner: req.user.id
+                },
+                { session }
+            );
+
+            if (!deleted) {
+                throw Object.assign(
+                    new Error("Garage is no longer available."),
+                    { statusCode: 409 }
+                );
+            }
+
+            return deleted;
         });
-
-        if (hasBookings) {
-            return res.status(409).json({
-                message: "Garage cannot be deleted because it has associated bookings."
-            });
-        }
-
-        // Check associated services
-        const hasServices = await Service.exists({
-            garage: garage._id
-        });
-
-        if (hasServices) {
-            return res.status(409).json({
-                message: "Please delete all associated services before deleting the garage."
-            });
-        }
-
-        const deletedGarage = await Garage.findByIdAndDelete(
-            req.params.id
-        );
 
         return res.status(200).json({
             message: "Garage deleted successfully!",
@@ -196,8 +251,18 @@ const deleteGarage = async (req, res, next) => {
         });
 
     } catch (err) {
-    return next(err);
-}
+
+        if ([403, 404, 409].includes(err.statusCode)) {
+            return res.status(err.statusCode).json({
+                message: err.message
+            });
+        }
+
+        return next(err);
+
+    } finally {
+        await session.endSession();
+    }
 };
 
 const getAllGarages = async (req, res, next) => {

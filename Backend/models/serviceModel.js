@@ -25,7 +25,13 @@ const serviceSchema = new mongoose.Schema({
             },
             message: "Price must have at most two decimal places."
         }
-    }
+    },
+    bookingVersion: {
+    type: Number,
+    default: 0,
+    min: 0,
+    select: false
+}
 }, {
     timestamps: true
 });
@@ -33,7 +39,14 @@ const serviceSchema = new mongoose.Schema({
 // Prevent duplicate service names within the same garage
 serviceSchema.index(
     { garage: 1, name: 1 },
-    { unique: true }
+    {
+        unique: true,
+        name: "unique_garage_service_name_ci",
+        collation: {
+            locale: "en",
+            strength: 2
+        }
+    }
 );
 
 const Service = mongoose.model("Service", serviceSchema);

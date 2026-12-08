@@ -45,10 +45,11 @@ const verifyToken = async (req, res, next) => {
 
         // Validate active session
         const session = await sessionModel.findOne({
-            _id: decoded.sessionId,
-            user: decoded.id,
-            revoked: false
-        });
+    _id: decoded.sessionId,
+    user: decoded.id,
+    revoked: false,
+    expiresAt: { $gt: new Date() }
+});
 
         if (!session) {
             return res.status(401).json({
